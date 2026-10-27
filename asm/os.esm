@@ -208,8 +208,6 @@ timer_counter:
     .res 4
 
 keyboard_handler:
-    ld A&0x2000
-    st A%keyboard_counter
 
     ld A&keyboard_counter
     add A#0x1
@@ -218,9 +216,16 @@ keyboard_handler:
     ld A&keyboard_counter+1
     adc A#0x0
     st A&keyboard_counter+1
+
+    ld A&0x2000
+    st A%keyboard_counter
     iret
 
 keyboard_consume:
+    ld A%keyboard_counter
+    cmp A#0xff
+    jpz #.new
+    psh A
     ld A&keyboard_counter
     sub A#0x1
     st A&keyboard_counter
@@ -228,25 +233,14 @@ keyboard_consume:
     ld A&keyboard_counter+1
     sbc A#0x0
     st A&keyboard_counter+1
-
-    ld A%keyboard_counter
-    cmp A#0x0
-    jpz #.new
+    pop A
     rts
 .new:
-    ld A&keyboard_counter
-    add A#0x1
-    st A&keyboard_counter
-
-    ld A&keyboard_counter+1
-    adc A#0x0
-    st A&keyboard_counter+1
     ld A#0x0
     rts
-    nop
 keyboard_counter:
   .dw keyboard_buffer
-
+.db 0xff
 keyboard_buffer:
   .res 32
 

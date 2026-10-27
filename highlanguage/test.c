@@ -1,3 +1,7 @@
+void syscall_handler(){
+    
+}
+
 int main(){
 
     int a=0;

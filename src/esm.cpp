@@ -108,10 +108,10 @@ Instruction Instructions[] = {
 {"BEQ #",2},
 {"JSR #",2},
 {"RTS",0},
-{"|",0},
-{"|",0},
-{"MOV FP,A",0},
 {"MOV SP,A",0},
+{"MOV A,SPH",0},
+{"MOV FP,A",0},
+{"MOV SPH,A",0},
 {"MOV A,FP",0},
 {"MOV A,SP",0},
 {"MOV FP,SP",0},
@@ -204,7 +204,7 @@ Instruction Instructions[] = {
 {"OR A#",1},
 {"OR B",0},
 {"OR A",0},
-{"|",0},
+{"INT",0},
 {"|",0},
 {"|",0},
 {"|",0},
@@ -284,24 +284,22 @@ Instruction Instructions[] = {
 {"ADD A#",1},
 {"ADD B",0},
 {"ADD A",0},
-{"INT",1},
-{"|",0},
-{"|",0},
-{"|",0},
-{"|",0},
+{"JNZ %",2},
 {"JNZ &",2},
 {"JNZ #",2},
+{"JNC %",2},
 {"JNC &",2},
 {"JNC #",2},
+{"JPZ %",2},
 {"JPZ &",2},
 {"JPZ #",2},
+{"JPC %",2},
 {"JPC &",2},
 {"JPC #",2},
+{"JMP %",2},
 {"JMP &",2},
 {"JMP #",2},
 {"NOP",0},
-
-
 
 
 
@@ -738,7 +736,7 @@ void Tokenize(std::string buffer)
                         {
                                 Labels[LabelIndex].name = aux.substr(0, aux.length());
                                 Labels[LabelIndex].global = true;
-                                Labels[LabelIndex].scopeindex = -1;
+                                Labels[LabelIndex].scopeindex = LabelScopeIndex;
                                 aux = "";
                                 break;
                         }

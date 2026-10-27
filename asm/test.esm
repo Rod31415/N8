@@ -1,30 +1,30 @@
+    cli
     lidt &iterrupt_table
-    sti
-chargeloop:
-    ld A&timer_rise
-    cmp A#0x1
-    jpz #loop
-    jmp #chargeloop
-loop:
-    jsr #keyboard_consume
-    st A&0x2000
-    ld A&timer_rise
-    cmp A#0x1
-    beq #eq
-    jmp #loop
-
-eq:
-    pshb &timer_counter+1
-    jsr #printhexf
-    add SP#1
-    pshb &timer_counter
-    jsr #printhexf
-    add SP#1
-    ld A#0xA
-    st A&0x2000
+    
+    ld A#0x0
+    mov A,B
+    mov A,SP
+    mov SP,FP
+    ld A#0xff
+    mov A,SPH
+    
     ld A#0x0
     st A&timer_rise
-    rts
+    st A&timer_counter
+    st A&timer_counter+1
+    st A&timer_counter+2
+    st A&timer_counter+3
+    sti
+    
+mainloop:
+    
+    pshb #0x14
+    jsr #printhexf
+    add SP#1
+    hlt
+strbuffer:
+    .res 32
+
 
 printhexf:
     add FP,SP#2
@@ -32,21 +32,26 @@ printhexf:
     and A#0xf 
     cmp A#0xa
     bcs #printhex_letter
-
+    
     add A#'0'
-    psh A
-
-
+    st A&strbuffer+1
+    
     ld A[FP]
     shr4
     cmp A#0xa
     bcs #printhex_letter
 
     add A#'0'
-    st A&0x2000
+    st A&strbuffer
 
-    pop A
-    st A&0x2000
+    ld A#0x0
+    st A&strbuffer+2
+
+    ld A#0x2
+    ld B#0x1
+    pshw #strbuffer
+    int
+    add SP#2
 
     rts
 printhex_letter:
@@ -54,6 +59,7 @@ printhex_letter:
     rts
 
 iterrupt_table:
+    .res 2
     .dw timer_handler
     .dw keyboard_handler
     .dw uart_handler
@@ -82,11 +88,12 @@ timer_handler:
     st A&timer_rise
 
     iret
+
 timer_counter:
     .res 4
 
-keyboard_handler:
 
+keyboard_handler:
     ld A&keyboard_counter
     add A#0x1
     st A&keyboard_counter
@@ -102,7 +109,7 @@ keyboard_handler:
 keyboard_consume:
     ld A%keyboard_counter
     cmp A#0xff
-    jpz #.new
+    jpz #.noChar
     psh A
     ld A&keyboard_counter
     sub A#0x1
@@ -110,16 +117,16 @@ keyboard_consume:
 
     ld A&keyboard_counter+1
     sbc A#0x0
+    st A&keyboard_counter+1
     pop A
     rts
-.new:
+.noChar:
     ld A#0x0
     rts
 keyboard_counter:
   .dw keyboard_buffer
-.db 0xff
+    .db 0xff
 keyboard_buffer:
-
   .res 32
 
 uart_handler:
@@ -130,30 +137,152 @@ uart_handler:
 syscall_handler:
     mov SP,FP
     ld A[FP]
-    add FP,SP#1
-    ld B[FP]
-    add FP,SP#6
-    cmp A#0x1
-    jpz #READ_SYS
-    cmp A#0x2
-    jpz #WRITE_SYS
+    shl A
+    ld B#<sysvector
+    add A
+    st A&syspointervector
+    ld A#0
+    adc A#>sysvector
+    st A&syspointervector+1
+    jmp %syspointervector
+
+syspointervector:
+    .res 2
+
+sysvector:
+    .dw EXIT_SYS
+    .dw READ_SYS
+    .dw WRITE_SYS
+    .dw OPEN_SYS
+    .dw CLOSE_SYS
+    .dw EXECVE_SYS
+    .dw CHDIR_SYS
+    .dw TIME_SYS
+    .dw CHMOD_SYS
+    .dw LSEEK_SYS
+    .dw MKDIR_SYS
+    .dw RMDIR_SYS
+    .dw IOCTL_SYS
+    .dw BRK_SYS
+    
+
+;;;;;;;;;;;;;;;;;;;;;;
+EXIT_SYS:
     iret
 
+;;;;;;;;;;;;;;;;;;;;;;
 READ_SYS:
-    cmp B#0x0
-    jpz #READ_IO
     iret
-READ_IO:
-    iret
-
+    
+;;;;;;;;;;;;;;;;;;;;;;
 WRITE_SYS:
-    cmp B#0x0
+    add FP,SP#1
+    ld A[FP]
+    cmp A#0x1
     jpz #WRITE_IO
     iret
 WRITE_IO:
+    add FP,SP#8
     pshw [FP]
-    add FP#2
-    pshw [FP]
-    jmp #WRITE_IO
-.ret
+    jsr #printString
+    add SP#2
     iret
+
+;;;;;;;;;;;;;;;;;;;;;;
+OPEN_SYS:
+    iret
+    
+;;;;;;;;;;;;;;;;;;;;;;
+CLOSE_SYS:
+    iret
+    
+;;;;;;;;;;;;;;;;;;;;;;
+EXECVE_SYS:
+    iret
+    
+;;;;;;;;;;;;;;;;;;;;;;
+CHDIR_SYS:
+    iret
+    
+;;;;;;;;;;;;;;;;;;;;;;
+TIME_SYS:
+    iret
+    
+;;;;;;;;;;;;;;;;;;;;;;
+CHMOD_SYS:
+    iret
+    
+;;;;;;;;;;;;;;;;;;;;;;
+LSEEK_SYS:
+    iret
+    
+;;;;;;;;;;;;;;;;;;;;;;
+MKDIR_SYS:
+    iret
+    
+;;;;;;;;;;;;;;;;;;;;;;
+RMDIR_SYS:
+    iret
+    
+;;;;;;;;;;;;;;;;;;;;;;
+IOCTL_SYS:
+    iret
+    
+;;;;;;;;;;;;;;;;;;;;;;
+BRK_SYS:
+    iret
+    
+printString:
+  mov SP,FP  
+.loop:
+; Input string FP
+  add FP,SP#2
+  ld A[&FP] ; Cargo la letra
+  cmp A#0x0
+  jpz #.end
+  st A&0x2000
+  pshb #2
+  jsr #incFrameWord
+  add SP#1
+  jmp #.loop
+
+.end:
+  rts
+
+incFrameWord:
+  add FP,SP#2
+  add FP,SP[FP]
+  add FP#3
+;LSB suma 1
+  ld A[FP]
+  add A#1
+  st A[FP]
+
+  add FP#1
+  
+; MSB acarreo
+  ld A[FP]
+  adc A#0x0
+  st A[FP]
+
+  rts
+
+addFrameWord:
+  add FP,SP#2
+  add FP,SP[FP]
+  add FP#5
+;LSB suma 1
+  ld A[FP]
+  sub FP#2
+  ld B[FP]
+  add A
+  st A[FP]
+
+  sub FP#1
+  
+; MSB acarreo
+  ld A[FP]
+  adc A#0x0
+  st A[FP]
+
+  rts

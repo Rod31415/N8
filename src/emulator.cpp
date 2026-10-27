@@ -7,9 +7,9 @@
 #include <windows.h>
 #include <chrono>
 
-// #define DEBUG0
-// #define DEBUG1
-//  #define DEBUG2
+//#define DEBUG0
+//#define DEBUG1
+//   #define DEBUG2
 
 //               ZC
 // FLAGS: 0b0000000
@@ -68,6 +68,8 @@
 #define IRQO A1 | A2 | A4
 #define CONSTF A0 | A1 | A2 | A4
 #define OIDT A3 | A4
+#define SPACTW A0 | A3 | A4
+#define SPACTQ A1 | A3 | A4
 
 #define PIH PI | HI
 #define PIL PI
@@ -75,6 +77,8 @@
 #define POL PO
 #define MIH MI | HI
 #define MIL MI
+
+#define SPIH SPI | HI
 
 #define LIDTH LIDT | HI
 #define LIDTL LIDT
@@ -136,6 +140,9 @@ enum UniqueSignal
         UNIQUE_ACK,
         UNIQUE_IRQO,
         UNIQUE_CONSTF,
+        UNIQUE_SPIH,
+        UNIQUE_SPACTW,
+        UNIQUE_SPACTQ,
 };
 
 struct MicrocodeSignalStruct
@@ -152,7 +159,7 @@ struct cpuState
 {
         Word Bus;
         Byte A, B, C, X;
-        Word PC, SP, FP, IR, MR, IDT;
+        Word PC, SP, FP, IR, MR, IDT, SPH;
         Byte MicroStep;
         Byte ZeroF, CarryF, IntF, IRQ;
         Byte RAM[65536];
@@ -167,7 +174,7 @@ MicrocodeSignalStruct Signals[] = {
     {"II", UNIQUE_II, II},
     {"PE", UNIQUE_PE, PE},
     {"RS", UNIQUE_RS, RS},
-    {"SPI", UNIQUE_SPI, SPI},
+    {"SPI", UNIQUE_SPI, SPI, HI},
     {"FPI", UNIQUE_FPI, FPI},
     {"SPACT", UNIQUE_SPACT, SPACT},
     {"AI", UNIQUE_AI, AI},
@@ -210,6 +217,9 @@ MicrocodeSignalStruct Signals[] = {
     {"ACK", UNIQUE_ACK, ACK, A1 | A3},
     {"IRQO", UNIQUE_IRQO, IRQO, A0 | A3},
     {"CONST", UNIQUE_CONSTF, CONSTF, A3},
+    {"SPIH", UNIQUE_SPIH, SPIH},
+    {"SPACTW",UNIQUE_SPACTW, SPACTW, A1 | A2},
+    {"SPACTQ",UNIQUE_SPACTQ, SPACTQ, A0 | A2},
 };
 
 unsigned int mCode[16384];
@@ -219,9 +229,9 @@ unsigned int mCode[16384];
 #define IRQ_UART 0b00000100
 
 std::atomic<char> last_key{0};
-std::atomic<bool> irq_timer, irq_keyboard, irq_uart, ack;
+std::atomic<bool> irq_timer, irq_keyboard, irq_uart, irq_syscall, ack;
 
-std::atomic<Byte> irq, irq_address;
+std::atomic<int> irq, irq_address;
 
 void listenKey()
 {
@@ -232,6 +242,11 @@ void listenKey()
         QueryPerformanceFrequency(&frequency);
 
         QueryPerformanceCounter(&start);
+        irq = false;
+        irq_timer = false;
+        irq_syscall = false;
+        irq_keyboard = false;
+        irq_uart = false;
 
         while (true)
         {
@@ -239,36 +254,50 @@ void listenKey()
 
                 long long elapsedTicks = end.QuadPart - start.QuadPart;
                 long long microseconds = (elapsedTicks * 1000000) / frequency.QuadPart;
-                
+
+                /*if (irq == false)
+                {*/
                 if (microseconds > 15000)
-        {
-                irq = true;
-                irq_timer = true;
-                QueryPerformanceFrequency(&frequency);
-                QueryPerformanceCounter(&start);
-        }
+                {
+                        /*irq = true;
+                        irq_timer = true;
+                        QueryPerformanceFrequency(&frequency);
+                        QueryPerformanceCounter(&start);*/
+                }
+
                 if (_kbhit())
                 {
-                        last_key = _getch();
+                        /*last_key = _getch();
                         irq = true;
-                        irq_keyboard = true;
+                        irq_keyboard = true;*/
                         /*std::cout << "IRQ: KEYBOARD\n";*/
                 }
+                //}
                 if (ack == true)
                 {
+                        // std::cout << "On IRQ - ";
+
                         if (irq_timer)
                         {
-                                irq_address = 0;
+                                irq_address = 2;
                                 irq_timer = false;
+                                // std::cout << "Timer\n";
                         }
                         else if (irq_keyboard)
                         {
-                                irq_address = 2;
+                                irq_address = 4;
                                 irq_keyboard = false;
+                                // std::cout << "Keyboard\n";
                         }
                         else if (irq_uart)
                         {
-                                irq_address = 4;
+                                irq_address = 6;
+                                irq_uart = false;
+                        }
+                        else if (irq_syscall)
+                        {
+                                irq_address = 8;
+                                irq_syscall = false;
                         }
                         ack = false;
                         irq = false;
@@ -338,27 +367,42 @@ bool enableFlags = true;
 
 void executeMicroRising(unsigned int signal)
 {
+        Word AuxSP=0;
         if (isSignal(UNIQUE_SPACT, signal))
         {
-                CPUSTATE.SP -= 1;
-                if (isSignal(UNIQUE_SPNOT, signal))
-                {
-                        CPUSTATE.SP += 2;
-                }
-                CPUSTATE.SP = CPUSTATE.SP | 0xff00;
+                AuxSP = 1;
         }
+        if (isSignal(UNIQUE_SPACTW, signal))
+        {
+                AuxSP = 2;
+        }
+        if (isSignal(UNIQUE_SPACTQ, signal))
+        {
+                AuxSP = 4;
+        }
+
+        if (isSignal(UNIQUE_SPNOT, signal))
+        {
+                AuxSP=-AuxSP;
+        }
+
+        CPUSTATE.SP -= AuxSP;
         if (isSignal(UNIQUE_SPI, signal))
         {
 
                 CPUSTATE.SP = CPUSTATE.Bus;
-                CPUSTATE.SP = CPUSTATE.SP | 0xff00;
         }
         if (isSignal(UNIQUE_FPI, signal))
         {
 
                 CPUSTATE.FP = CPUSTATE.Bus;
-                CPUSTATE.FP = CPUSTATE.FP | 0xff00;
         }
+        if (isSignal(UNIQUE_SPIH, signal))
+        {
+                CPUSTATE.SPH = CPUSTATE.Bus;
+        }
+        CPUSTATE.FP = CPUSTATE.FP | (CPUSTATE.SPH << 8);
+        CPUSTATE.SP = CPUSTATE.SP | (CPUSTATE.SPH << 8);
         if (isSignal(UNIQUE_AI, signal))
                 CPUSTATE.A = CPUSTATE.Bus;
         if (isSignal(UNIQUE_XI, signal))
@@ -408,6 +452,13 @@ void executeMicroRising(unsigned int signal)
 
         if (isSignal(UNIQUE_RS, signal))
                 CPUSTATE.MicroStep = 17;
+        if (isSignal(UNIQUE_INT, signal))
+        {
+                irq = true;
+                irq_syscall = true;
+        }
+
+        
 }
 
 void setFlags()
@@ -464,11 +515,12 @@ void executeMicroFalling(unsigned int signal)
                 CPUSTATE.Bus = (CPUSTATE.CarryF | (CPUSTATE.ZeroF << 1)) & 0b11;
         }
         if (isSignal(UNIQUE_CONSTF, signal))
+        {
                 CPUSTATE.Bus = 0xF1;
+                ack = true;
+        }
         if (isSignal(UNIQUE_IRQO, signal))
                 CPUSTATE.Bus = irq_address;
-        if (isSignal(UNIQUE_ACK, signal))
-                ack = true;
 
         if (isSignal(UNIQUE_OIDTH, signal))
                 CPUSTATE.Bus = ((CPUSTATE.IDT >> 8) & 0xFF);
@@ -529,11 +581,6 @@ void executeMicroFalling(unsigned int signal)
 int main(int argc, char **argv)
 {
 
-        /*if (argc != 2)
-        {
-                std::cout << "emulator <filename>\n";
-                return 1;
-        }*/
         std::thread asyncKey(listenKey);
 
         unsigned char *rMCode1 = reinterpret_cast<unsigned char *>(malloc(16384)),
@@ -577,22 +624,17 @@ int main(int argc, char **argv)
         CPUSTATE.PC = 0;
         CPUSTATE.MR = 0;
         CPUSTATE.IR = 0;
-        CPUSTATE.SP = 0xff00;
-        CPUSTATE.FP = 0xff00;
+        CPUSTATE.SP = 0x00;
+        CPUSTATE.FP = 0x00;
         for (; 1;)
         {
                 int c;
-                /*if(CPUSTATE.IR==0xf0){
-
-                }*/
 
                 if (irq && CPUSTATE.IntF)
                 {
                         // std::cout << "##############################IRQ: " << (irq == 1) << "\n";
                         CPUSTATE.IR = 0xf0;
-                        /*std::cout << "On IRQ\n";*/
                 }
-
                 for (CPUSTATE.MicroStep = 0; CPUSTATE.MicroStep < 16; CPUSTATE.MicroStep++)
                 {
 #ifdef DEBUG0
@@ -600,20 +642,26 @@ int main(int argc, char **argv)
                         // if(CPUSTATE.IR==118)
                         showMicro(mCode[CPUSTATE.IR * 16 + CPUSTATE.MicroStep + CPUSTATE.CarryF * 4096 + CPUSTATE.ZeroF * 8192]);
 #endif
-                        /*if (CPUSTATE.IR == 0xf0 || CPUSTATE.IR == 0xf1)
-                        {
-                                std::cout << std::hex << "\nIR:" << static_cast<int>(CPUSTATE.IR) << " A:" << static_cast<int>(CPUSTATE.A)
-                                          << " B:" << static_cast<int>(CPUSTATE.B) << " Zf:" << static_cast<int>(CPUSTATE.ZeroF)
-                                          << " Cf:" << static_cast<int>(CPUSTATE.CarryF) << " X:" << static_cast<int>(CPUSTATE.X)
-                                          << " C:" << static_cast<int>(CPUSTATE.C) << " PC:" << static_cast<int>(CPUSTATE.PC)
-                                          << " IDT:" << static_cast<int>(CPUSTATE.IDT) << " SP:" << static_cast<int>(CPUSTATE.SP) << "\n"
-                                          << " FP:" << static_cast<int>(CPUSTATE.FP) << "\n";
-                        }*/
+                        /*if (CPUSTATE.IR == 0xfb)
+                                showMicro(mCode[CPUSTATE.IR * 16 + CPUSTATE.MicroStep + CPUSTATE.CarryF * 4096 + CPUSTATE.ZeroF * 8192]);*/
 
                         if (isRevised)
                                 showMicro(mCode[CPUSTATE.IR * 16 + CPUSTATE.MicroStep + CPUSTATE.CarryF * 4096 + CPUSTATE.ZeroF * 8192]);
                         executeMicroFalling(mCode[CPUSTATE.IR * 16 + CPUSTATE.MicroStep + CPUSTATE.CarryF * 4096 + CPUSTATE.ZeroF * 8192]);
                         executeMicroRising(mCode[CPUSTATE.IR * 16 + CPUSTATE.MicroStep + CPUSTATE.CarryF * 4096 + CPUSTATE.ZeroF * 8192]);
+
+
+                        /*if (CPUSTATE.IR == 0xfb)
+                        {
+                                std::cout << std::hex << "\nIR:" << static_cast<int>(CPUSTATE.IR) << " A:" << static_cast<int>(CPUSTATE.A)
+                                          << " B:" << static_cast<int>(CPUSTATE.B) << " Zf:" << static_cast<int>(CPUSTATE.ZeroF)
+                                          << " Cf:" << static_cast<int>(CPUSTATE.CarryF) << " X:" << static_cast<int>(CPUSTATE.X)
+                                          << " C:" << static_cast<int>(CPUSTATE.C) << " PC:" << static_cast<int>(CPUSTATE.PC) << " MAR:" << static_cast<int>(CPUSTATE.MR)
+                                          << " IDT:" << static_cast<int>(CPUSTATE.IDT) << " SP:" << static_cast<int>(CPUSTATE.SP) << "\n"
+                                          << " FP:" << static_cast<int>(CPUSTATE.FP) << "\n";
+                        }*/
+
+                        
                 }
 
 #ifdef DEBUG1
@@ -702,11 +750,11 @@ int main(int argc, char **argv)
                         }
                         std::cout << std::dec << "\n";
                         std::cout << "-------------------------\n";
-                        char a = getch();
+                        /*char a = getch();
                         if (a == 27)
                         {
                                 IsHalted = true;
-                        }
+                        }*/
                         isRevised = false;
                 }
                 if (CPUSTATE.IR == 0xfd)
@@ -715,9 +763,10 @@ int main(int argc, char **argv)
                 if (CPUSTATE.IR == 0xff || IsHalted)
                 {
                         std::cout << "\nProgram halted!!\n";
-                        break;
+                        asyncKey.join();
+                        return 0;
                 }
         }
-        asyncKey.join();
+        return 0;
 }
 // 8100:03 19 81 5B 00 68 16 81 07 00 20 02 19 81 14 01 07 19 81 62 00 81 62 00 00 1B 81 68 6F 6C 61 20 42 55 45 4E 41 53 20 74 61 72 64 65 73 0A
