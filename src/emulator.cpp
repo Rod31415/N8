@@ -640,9 +640,9 @@ int main(int argc, char **argv)
 #ifdef DEBUG0
 
                         // if(CPUSTATE.IR==118)
-                        showMicro(mCode[CPUSTATE.IR * 16 + CPUSTATE.MicroStep + CPUSTATE.CarryF * 4096 + CPUSTATE.ZeroF * 8192]);
+                        /*showMicro(mCode[CPUSTATE.IR * 16 + CPUSTATE.MicroStep + CPUSTATE.CarryF * 4096 + CPUSTATE.ZeroF * 8192]);*/
 #endif
-                        /*if (CPUSTATE.IR == 0xfb)
+                        /*if (CPUSTATE.IR == 0xf0||CPUSTATE.IR == 0xf1)
                                 showMicro(mCode[CPUSTATE.IR * 16 + CPUSTATE.MicroStep + CPUSTATE.CarryF * 4096 + CPUSTATE.ZeroF * 8192]);*/
 
                         if (isRevised)
@@ -651,7 +651,8 @@ int main(int argc, char **argv)
                         executeMicroRising(mCode[CPUSTATE.IR * 16 + CPUSTATE.MicroStep + CPUSTATE.CarryF * 4096 + CPUSTATE.ZeroF * 8192]);
 
 
-                        /*if (CPUSTATE.IR == 0xfb)
+                        
+                        /*if (CPUSTATE.IR == 0xf0||CPUSTATE.IR == 0xf1)
                         {
                                 std::cout << std::hex << "\nIR:" << static_cast<int>(CPUSTATE.IR) << " A:" << static_cast<int>(CPUSTATE.A)
                                           << " B:" << static_cast<int>(CPUSTATE.B) << " Zf:" << static_cast<int>(CPUSTATE.ZeroF)
@@ -762,7 +763,7 @@ int main(int argc, char **argv)
 
                 if (CPUSTATE.IR == 0xff || IsHalted)
                 {
-                        std::cout << "\nProgram halted!!\n";
+                        std::cout <<std::hex<< "\nProgram halted at program counter: "<<CPUSTATE.PC<<"\n";
                         asyncKey.join();
                         return 0;
                 }

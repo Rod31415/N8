@@ -1,5 +1,5 @@
     cli
-    lidt &iterrupt_table
+    lidt &vector_interrupt
     
     ld A#0x0
     mov A,B
@@ -18,9 +18,17 @@
     
 mainloop:
     
-    pshb #0x14
+    pshb #0x21
     jsr #printhexf
     add SP#1
+    
+    ld A#0xa
+    st A&0x2000
+
+    pshb #0x6a
+    jsr #printhexf
+    add SP#1
+    
     hlt
 strbuffer:
     .res 32
@@ -57,6 +65,13 @@ printhexf:
 printhex_letter:
     add A#7
     rts
+
+vector_interrupt:
+    .res 2
+    .dw timer_handler
+    .dw keyboard_handler
+    .dw uart_handler
+    .dw syscall_handler
 
 iterrupt_table:
     .res 2
@@ -133,7 +148,6 @@ uart_handler:
     nop
     iret
 
-
 syscall_handler:
     mov SP,FP
     ld A[FP]
@@ -146,6 +160,19 @@ syscall_handler:
     st A&syspointervector+1
     jmp %syspointervector
 
+
+timer_rise:
+    .res 1
+timer_handler:
+    iret 
+timer_counter:
+    .res 4
+
+
+
+uart_handler:
+    nop
+    iret
 syspointervector:
     .res 2
 

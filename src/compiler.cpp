@@ -68,6 +68,7 @@ reservedKeyWordsStruct reservedKeyWords[]={
     {"char",DATATYPE_TK},
     {"byte",DATATYPE_TK},
     {"word",DATATYPE_TK},
+    {"void",DATATYPE_TK},
     {"return",RETURN_TK},
     {"if",IF_TK},
     {"else",ELSE_TK},
@@ -277,7 +278,7 @@ class Lexer
                         this->consumeChar();
                     break;
                     case ALPHA_STATE:
-                        if(!isAlphaNumeric(this->actualChar)){
+                        if(!isAlphaNumeric(this->actualChar)&&!this->seeChar()=='_'){
                             if(!this->pushDetectedReservedWords(this->intermediateString))
                                 this->pushToken(IDENTIFIER_TK,this->intermediateString);
 
@@ -287,7 +288,7 @@ class Lexer
                         else
                             this->consumeChar();
                         
-                        this->intermediateString+=actualChar;
+                        this->intermediateString+=this->actualChar;
                     
                     break;
                     case NUMERIC_STATE:
@@ -341,6 +342,7 @@ enum Datatype{
     CHAR,
     BYTE,
     WORD,
+    VOID,
 };
 
 enum Operator{
@@ -588,6 +590,7 @@ if(str=="short")return SHORT;
 if(str=="char")return CHAR;
 if(str=="byte")return BYTE;
 if(str=="word")return WORD;
+if(str=="void")return VOID;
 
 return INT;
 }
@@ -955,6 +958,7 @@ class Parser
 
             StatementStruct* stmt=nullptr;
             
+            //return 0;
             if(this->seeToken().TK==DATATYPE_TK&&this->seeToken(1).TK==IDENTIFIER_TK)
             {
                 if(this->seeToken(2).TK==SEMICOLON_TK||this->seeToken(2).TK==COMMA_TK||this->seeToken(2).TK==CLOSE_PARENTHESIS_TK)
@@ -1425,18 +1429,21 @@ int main(int argc, char** argv){
         ssbuff<<file.rdbuf();
         std::string buffer=ssbuff.str();
         
+        std::cout<<buffer<<"\n";
+
         Lexer Lexer(buffer);
 
         std::vector<Token> tk=Lexer.Tokenize();
 
+        for(auto t:tk){
+                        std::cout<<t.TK<<" "<<t.value<<"\n";
+        }
+        return 0;
         Parser Parser(tk);
 
         StatementStruct *ptr=Parser.generateAbstractSyntaxTree();
 
-        //seeProgram(ptr);
-
-        CodeGenerator CodeGenerator;
-
+        return 0;
         seeProgram(ptr);
         /*for(auto t:tk){
         std::cout<<t.TK<<" "<<t.value<<"\n";

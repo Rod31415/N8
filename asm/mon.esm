@@ -1,0 +1,56 @@
+section .text
+init:
+    .brk antes_del_psh
+  pshw #.str
+  jsr #printString
+    .brk despues_del_string
+  ld A&.str
+  ;jsr #readInput
+  
+  hlt
+.str:
+                .string "+Monitor+",0xa,0x0
+
+printString:
+  mov SP,FP  
+.loop:
+; Input string FP
+  add FP,SP#2
+  ld A[&FP] ; Cargo la letra
+  cmp A#0x0
+  jpz #.end
+  st A&0x2000
+  pshb #3+2
+  jsr #addFrameWord
+  add SP#1
+  jmp #.loop
+
+.end:
+  rts
+
+addFrameWord:
+  mov SP,FP
+  add FP,SP#2
+  
+  add FP,SP[FP]
+;LSB suma 1
+  ld A[FP]
+  add A#1
+  st A[FP]
+
+  add FP#1
+  
+; MSB acarreo
+  ld A[FP]
+  adc A#0x0
+  st A[FP]
+  
+  
+  rts
+
+info:
+    pshw #.dat
+    jsr #printString
+    hlt
+.dat:
+    .string "Simple monitor 65kb of memory",0x0
